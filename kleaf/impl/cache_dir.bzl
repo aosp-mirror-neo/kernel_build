@@ -87,6 +87,10 @@ def _get_step(ctx, common_config_tags, symlink_name):
             fi
             touch "${{COMMON_OUT_DIR}}/.kleaf_dirty"
             trap 'rm -f "${{COMMON_OUT_DIR}}/.kleaf_dirty"' EXIT
+            # Wait for child processes (e.g. make delete-on-interrupt) before
+            # exiting on SIGTERM. In POSIX/bash, exit status 128 + N denotes
+            # termination by signal N, so 128 + 15 (SIGTERM) = 143.
+            trap 'wait || true; exit 143' TERM
 
             # Append more HOSTLDFLAGS/HOSTRUSTFLAGS now that OUT_DIR changes. Binaries built with these flags
             # can be executed with or without the sandbox.
