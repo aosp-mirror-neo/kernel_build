@@ -147,5 +147,7 @@ If you see
 unterminated call to function 'wildcard': missing ')'.  Stop.
 ```
 
-This is a known issue. See
-[errors.md](errors.md#unterminated-call-to-function-wildcard) for explanation.
+Kleaf handles normal cancellations gracefully and automatically rolls back
+dirty outputs on the next build after abrupt interruptions. See
+[errors.md](errors.md#unterminated-call-to-function-wildcard) for details and
+manual recovery on `android18-7.3` and before.
