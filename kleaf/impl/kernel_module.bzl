@@ -555,8 +555,10 @@ def _kernel_module_impl(ctx):
 
     make_filter = ""
     if not ctx.attr.generate_btf:
-        # Filter out warnings if there is no need for BTF generation
-        make_filter = " 2> >(sed '/Skipping BTF generation/d' >&2) "
+        # Filter out warnings if there is no need for BTF generation.
+        # Ignore SIGTERM so process-group cancellation does not close stderr
+        # and trigger SIGPIPE in make while Kbuild runs delete-on-interrupt.
+        make_filter = " 2> >(trap '' TERM; sed '/Skipping BTF generation/d' >&2) "
 
     command += """
              # Actual kernel module build
