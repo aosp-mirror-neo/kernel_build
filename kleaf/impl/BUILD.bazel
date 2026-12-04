@@ -356,6 +356,13 @@ py_binary(
 )
 
 py_binary(
+    name = "cache_dir_rollback",
+    srcs = ["cache_dir_rollback.py"],
+    # All kernel_* / ddk_* from different packages can see this
+    visibility = ["//visibility:public"],
+)
+
+py_binary(
     name = "ddk/analyze_inputs",
     srcs = ["ddk/analyze_inputs.py"],
     visibility = ["//visibility:public"],
@@ -384,6 +391,18 @@ py_test(
     main = "get_kmi_string_test.py",
     deps = [
         ":get_kmi_string",
+        "@io_abseil_py//absl/testing:absltest",
+    ],
+)
+
+py_test(
+    name = "cache_dir_rollback_test",
+    timeout = "short",
+    srcs = ["cache_dir_rollback_test.py"],
+    imports = ["."],
+    main = "cache_dir_rollback_test.py",
+    deps = [
+        ":cache_dir_rollback",
         "@io_abseil_py//absl/testing:absltest",
     ],
 )
