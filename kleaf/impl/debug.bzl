@@ -80,7 +80,10 @@ def _modpost_warn(ctx):
 
     # This file is used in build_cleaner.
     make_stderr = ctx.actions.declare_file("{}/make_stderr.txt".format(ctx.attr.name))
-    make_redirect = " 2> >(tee {} >&2)".format(make_stderr.path)
+
+    # Ignore SIGTERM so process-group cancellation does not close stderr and
+    # trigger SIGPIPE in make while Kbuild runs delete-on-interrupt.
+    make_redirect = " 2> >(trap '' TERM; tee {} >&2)".format(make_stderr.path)
 
     return struct(
         cmd = cmd,
