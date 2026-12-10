@@ -48,6 +48,19 @@ hermetic_genrule(
     use_cc_toolchain = True,
 )
 
+hermetic_genrule(
+    name = "python_dont_write_bytecode_genrule",
+    outs = ["python_dont_write_bytecode_genrule_out.txt"],
+    cmd = """
+    if [[ "$${PYTHONDONTWRITEBYTECODE:-}" != "1" ]]; then
+        echo "ERROR: PYTHONDONTWRITEBYTECODE is not 1: '$${PYTHONDONTWRITEBYTECODE:-}'" >&2
+        exit 1
+    fi
+    python3 -c 'import sys; assert sys.dont_write_bytecode, "sys.dont_write_bytecode is False"'
+    touch $@
+    """,
+)
+
 py_test(
     name = "python_dont_write_bytecode_test",
     timeout = "short",
@@ -60,6 +73,7 @@ py_test(
 build_test(
     name = "build_tests",
     targets = [
+        ":python_dont_write_bytecode_genrule",
         ":simple_genrule",
         ":simple_genrule_with_cc_toolchain",
     ],

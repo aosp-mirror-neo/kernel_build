@@ -133,7 +133,9 @@ def _hermetic_tools_internal_impl(ctx):
     # The cwd is xxx.runfiles/<workspace_name>. We need to set RUNFILES_DIR to
     # xxx.runfiles so we can find other runfiles in binaries.
     # Uses :- here to prevent "unbound variable" error when being executed in a genrule.
+    # Prevent Python from writing __pycache__/*.pyc into the source tree (b/595183865).
     setup = hashbang + fail_hard + """
+        export PYTHONDONTWRITEBYTECODE=${{PYTHONDONTWRITEBYTECODE-1}}
         if [ -n "${{BUILD_WORKSPACE_DIRECTORY:-}}" ] || [ "${{BAZEL_TEST:-}}" = "1" ]; then
             export PATH=$({short_path}/readlink -m {short_path})
             export RUNFILES_DIR=$(realpath ..)
@@ -150,6 +152,7 @@ def _hermetic_tools_internal_impl(ctx):
     """
 
     run_additional_setup = fail_hard + """
+                export PYTHONDONTWRITEBYTECODE=${{PYTHONDONTWRITEBYTECODE-1}}
                 export PATH=$({path}/readlink -m {path}):$PATH
 """.format(path = hermetic_base_short)
 
