@@ -46,6 +46,7 @@ import os
 import re
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import pathlib
@@ -1595,6 +1596,88 @@ class QuickIntegrationHostTest(KleafIntegrationTestBase):
             )
             for f in stray_files:
                 self.assertFalse(f.exists())
+
+    def test_config_local_graceful_termination(self):
+        """Test --config=local enables graceful SIGTERM and cleans up on SIGINT."""
+        # 1. Verify supports-graceful-termination on all cached local mnemonics.
+        aquery_out = self._check_output(
+            "aquery",
+            [
+                'mnemonic("KernelBuild|KernelConfig|ModulesPrepare|KernelModule.*", '
+                "deps(//build/kernel/kleaf/tests/ddk_test:ddk_module_test_suite_legacy_module_a + "
+                "//build/kernel/kleaf/tests/ddk_test:ddk_module_config_test_suite_ddk_module))",
+                "--output=jsonproto",
+            ] + _LOCAL,
+        )
+        actions = json.loads(aquery_out).get("actions", [])
+        expected = {
+            "KernelBuild": {"local": "1", "supports-graceful-termination": "1"},
+            "KernelConfig": {
+                "local": "1",
+                "supports-graceful-termination": "1",
+            },
+            "ModulesPrepare": {
+                "local": "1",
+                "supports-graceful-termination": "1",
+            },
+            "KernelModule": {
+                "local": "1",
+                "supports-graceful-termination": "1",
+            },
+            "KernelModuleProcessWrapperSandbox": {
+                "supports-graceful-termination": "1",
+            },
+        }
+        seen = {}
+        for action in actions:
+            mnemonic = action["mnemonic"]
+            if mnemonic in expected:
+                ei = {
+                    kv["key"]: kv["value"]
+                    for kv in action.get("executionInfo", [])
+                }
+                seen[mnemonic] = ei
+        self.assertEqual(seen, expected)
+
+        # 2. Verify live SIGINT triggers graceful SIGTERM and clears .kleaf_dirty.
+        with tempfile.TemporaryDirectory() as tmp:
+            cache_dir = pathlib.Path(tmp).resolve()
+            args = [
+                f"//{self._common()}:kernel_aarch64_config",
+                f"--cache_dir={cache_dir}",
+            ] + _LOCAL
+            proc = self._popen("build", args, start_new_session=True)
+            sentinels = []
+            deadline = time.monotonic() + 60.0
+            try:
+                while time.monotonic() < deadline:
+                    sentinels = list(cache_dir.glob("*/.kleaf_dirty"))
+                    if sentinels:
+                        break
+                    if proc.poll() is not None:
+                        break
+                    time.sleep(0.05)
+                self.assertTrue(
+                    sentinels,
+                    "Expected .kleaf_dirty to appear while KernelConfig ran",
+                )
+                time.sleep(0.5)
+                os.killpg(proc.pid, signal.SIGINT)
+                rc = proc.wait(timeout=30)
+            finally:
+                if proc.poll() is None:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                    proc.wait(timeout=10)
+
+            self.assertNotEqual(rc, 0)
+            for sentinel in sentinels:
+                self.assertFalse(
+                    sentinel.exists(),
+                    f"Graceful SIGTERM should clear {sentinel}",
+                )
+
+            # Follow-up build in the same cache_dir must succeed cleanly.
+            self._build(args)
 
     def test_menuconfig(self):
         """Test that bazel run //common:kernel_aarch64_config works."""
