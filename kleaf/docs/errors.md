@@ -328,15 +328,39 @@ See the following change for an example:
 
 ## unterminated call to function 'wildcard': missing ')'.  Stop. {#unterminated-call-to-function-wildcard}
 
-If you see an error like the following when using `--config=local`:
+If you see an error like the following (with or without `--config=local`;
+b/266956564):
 
 ```
 ERROR: <...>/BUILD.bazel:5:14: Building external kernel module <...> failed: (Exit 2): bash failed: error executing command (from target <...>) /bin/bash -c ... (remaining 1 argument skipped)
 <path>/.<filename>.o.cmd:5: *** unterminated call to function 'wildcard': missing ')'.  Stop.
 ```
 
-This is a known issue with `--config=local`. The root cause of the issue is
-unknown.
+This occurs when a Kbuild `.*.cmd` dependency file is left truncated, either:
+
+* **With `--config=local`:** an abrupt build termination (such as `SIGKILL`,
+  OOM, host crash, or preemption) leaves a truncated `.*.cmd` file in the
+  persistent `--cache_dir`.
+* **With or without `--config=local`:** two Kbuild rules write the same `.cmd`
+  file concurrently during a parallel build.
+
+For `--config=local`, Kleaf requests graceful `SIGTERM` termination so normal
+Bazel cancellations (such as Ctrl-C or sibling action failures) allow Kbuild to
+clean up in-flight targets, and tracks active builds with a `.kleaf_dirty`
+sentinel so uncatchable terminations roll back recent outputs automatically on
+the next build.
+
+For concurrent Kbuild `.*.cmd` writes, see the upstream Kbuild fixes:
+
+* [`kbuild: serialize scripts after scripts_unifdef`](https://lore.kernel.org/r/20261203191820.2576904-1-elsk@google.com)
+* [`kbuild: avoid recursive make headers when HEADER_ARCH is set`](https://lore.kernel.org/r/20261204232102.1380500-1-elsk@google.com)
+
+On `android18-7.3` and before, or if the cache directory was modified
+externally, clear the cache directory and retry:
+
+```shell
+tools/bazel clean
+```
 
 ## Build hangs on BTRFS
 
