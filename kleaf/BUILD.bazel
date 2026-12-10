@@ -930,6 +930,7 @@ test_suite(
         "//build/kernel:init_ddk_test",
         "//build/kernel:repo_manifest_parser_test",
         "//build/kernel:repo_wrapper_test",
+        "//build/kernel/kleaf/impl:cache_dir_rollback_test",
         "//build/kernel/kleaf/impl:check_config_test",
         "//build/kernel/kleaf/impl:get_kmi_string_test",
         "//build/kernel/kleaf/impl:visibility_test",
