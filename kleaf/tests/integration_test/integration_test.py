@@ -51,6 +51,7 @@ import sys
 import pathlib
 import tempfile
 import textwrap
+import time
 import unittest
 import xml.dom.minidom
 from typing import Any, Callable, Iterable, TextIO
@@ -1529,6 +1530,71 @@ class QuickIntegrationHostTest(KleafIntegrationTestBase):
                 command="build",
                 command_args=[f"//{self._common()}:kernel_aarch64_config"] +
                 _LOCAL)
+
+    def test_config_local_dirty_cache_rollback(self):
+        """Test --config=local recovers from a dirty cache_dir after SIGKILL."""
+        kconfig_path = pathlib.Path(f"{self._common()}/Kconfig")
+        self.restore_file_after_test(kconfig_path)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            cache_dir = pathlib.Path(tmp).resolve()
+            args = [
+                f"//{self._common()}:kernel_aarch64_config",
+                f"--cache_dir={cache_dir}",
+            ] + _LOCAL
+            self._build(args)
+
+            common_out_dir = (cache_dir / "last_config").resolve()
+            sentinel = common_out_dir / ".kleaf_dirty"
+            self.assertFalse(sentinel.exists())
+
+            conf_cmd = (
+                common_out_dir / self._common() / "scripts/kconfig/.conf.o.cmd"
+            )
+            self.assertTrue(conf_cmd.is_file())
+
+            now_ns = time.time_ns()
+            sec = 1_000_000_000
+
+            warm_marker = common_out_dir / self._common() / "warm_marker"
+            warm_marker.write_text("warm\n", encoding="utf-8")
+            os.utime(warm_marker, ns=(now_ns - 30 * sec, now_ns - 30 * sec))
+
+            sentinel.write_text("", encoding="utf-8")
+            os.utime(sentinel, ns=(now_ns - 5 * sec, now_ns - 5 * sec))
+
+            # Truncate a .cmd file Kbuild -includes on rebuild (b/266956564).
+            conf_cmd.write_text("$(wildcard ", encoding="utf-8")
+            os.utime(conf_cmd, ns=(now_ns - 4 * sec, now_ns - 4 * sec))
+
+            # Plant an old stray .*.d triple under a sibling ext_mod path.
+            ext_dir = common_out_dir / "ext_mod"
+            ext_dir.mkdir(parents=True, exist_ok=True)
+            old_ns = now_ns - 3600 * sec
+            stray_files = [
+                ext_dir / ".stale.o.d",
+                ext_dir / "stale.o",
+                ext_dir / ".stale.o.cmd",
+            ]
+            for f in stray_files:
+                f.write_text("stale\n", encoding="utf-8")
+                os.utime(f, ns=(old_ns, old_ns))
+
+            # Force KernelConfig action re-execution in the same cache_dir.
+            with open(kconfig_path, "a", encoding="utf-8") as f:
+                f.write("\n# test_config_local_dirty_cache_rollback\n")
+
+            self._build(args)
+
+            self.assertFalse(sentinel.exists())
+            self.assertTrue(warm_marker.exists())
+            self.assertTrue((common_out_dir / "kleaf_config_tags.json").is_file())
+            self.assertTrue(conf_cmd.is_file())
+            self.assertNotEqual(
+                conf_cmd.read_text(encoding="utf-8"), "$(wildcard "
+            )
+            for f in stray_files:
+                self.assertFalse(f.exists())
 
     def test_menuconfig(self):
         """Test that bazel run //common:kernel_aarch64_config works."""

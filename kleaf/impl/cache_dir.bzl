@@ -49,6 +49,7 @@ def _get_step(ctx, common_config_tags, symlink_name):
             fail("--config=local requires --cache_dir.")
 
         tools.append(ctx.executable._cache_dir_config_tags)
+        tools.append(ctx.executable._cache_dir_rollback)
         inputs.append(common_config_tags)
 
         cache_dir_cmd = """
@@ -78,6 +79,15 @@ def _get_step(ctx, common_config_tags, symlink_name):
             rm -f "${{KLEAF_CONFIG_TAGS_TMP}}"
             unset KLEAF_CONFIG_TAGS_TMP
 
+            # Roll back partial outputs if the previous build exited uncleanly (e.g. SIGKILL).
+            if [[ -e "${{COMMON_OUT_DIR}}/.kleaf_dirty" ]]; then
+                {cache_dir_rollback} \\
+                    --dir "${{COMMON_OUT_DIR}}" \\
+                    --sentinel "${{COMMON_OUT_DIR}}/.kleaf_dirty"
+            fi
+            touch "${{COMMON_OUT_DIR}}/.kleaf_dirty"
+            trap 'rm -f "${{COMMON_OUT_DIR}}/.kleaf_dirty"' EXIT
+
             # Append more HOSTLDFLAGS/HOSTRUSTFLAGS now that OUT_DIR changes. Binaries built with these flags
             # can be executed with or without the sandbox.
             kleaf_internal_eval_ldflags
@@ -86,6 +96,7 @@ def _get_step(ctx, common_config_tags, symlink_name):
         """.format(
             label = shell.quote(str(ctx.label)),
             cache_dir_config_tags = ctx.executable._cache_dir_config_tags.path,
+            cache_dir_rollback = ctx.executable._cache_dir_rollback.path,
             cache_dir = ctx.attr._cache_dir[BuildSettingInfo].value,
             common_config_tags = common_config_tags.path,
         )
@@ -110,6 +121,11 @@ def _attrs():
         "_cache_dir": attr.label(default = "//build/kernel/kleaf:cache_dir"),
         "_cache_dir_config_tags": attr.label(
             default = "//build/kernel/kleaf/impl:cache_dir_config_tags",
+            executable = True,
+            cfg = "exec",
+        ),
+        "_cache_dir_rollback": attr.label(
+            default = "//build/kernel/kleaf/impl:cache_dir_rollback",
             executable = True,
             cfg = "exec",
         ),
