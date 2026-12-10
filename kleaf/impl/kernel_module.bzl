@@ -687,6 +687,7 @@ def _kernel_module_impl(ctx):
     if ctx.attr._config_is_local[BuildSettingInfo].value:
         if ctx.file.internal_ddk_makefiles_dir:
             strategy = "ProcessWrapperSandbox"
+            execution_requirements = {"supports-graceful-termination": "1"}
         else:
             execution_requirements = kernel_utils.local_exec_requirements(ctx)
 

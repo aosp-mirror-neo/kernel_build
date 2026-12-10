@@ -496,10 +496,14 @@ def _local_exec_requirements(ctx):
     """Returns the execution requirement for `--config=local`.
 
     This should only be used on the actions that are proven to be safe to be
-    built outside of the sandbox.
+    built outside of the sandbox and handle SIGTERM cleanly (e.g. via
+    cache_dir.get_step).
     """
     if ctx.attr._config_is_local[BuildSettingInfo].value:
-        return {"local": "1"}
+        return {
+            "local": "1",
+            "supports-graceful-termination": "1",
+        }
     return None
 
 def _split_kernel_module_deps(deps, this_label):
