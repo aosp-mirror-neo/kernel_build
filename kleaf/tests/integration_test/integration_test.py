@@ -1517,6 +1517,61 @@ class QuickIntegrationTest(KleafIntegrationTestBase):
             "Unexpected __pycache__ created in prebuilt Clang Python",
         )
 
+    def test_android_ci_no_action_cache_invalidation(self):
+        """Tests that --config=android_ci preserves action caches across build/test.
+
+        See b/595183865."""
+        test_target = "//build/kernel/kleaf:check_declared_output_list_test"
+
+        # Supply a minimal --repo_manifest (as CI does with --config=android_ci)
+        # so workspace_status_ci.sh runs real --stamp without invoking host
+        # `repo` under hermetic Python (which lacks _ssl).
+        with tempfile.NamedTemporaryFile(mode="w", suffix=".xml") as manifest:
+            manifest.write("<manifest/>\n")
+            manifest.flush()
+
+            # Pass --disk_cache= so a caller-configured disk cache cannot
+            # satisfy isRemoteCacheEnabled() and mask a salt mismatch, and pass
+            # --nocache_test_results on both commands so TestConfiguration
+            # stays identical while forcing TestRunner to execute.
+            common_flags = [
+                f"--repo_manifest={pathlib.Path.cwd()}:{manifest.name}",
+                "--config=android_ci",
+                "--disk_cache=",
+                "--nocache_test_results",
+            ]
+
+            self._build(common_flags + [test_target])
+            popen = self._popen(
+                "test",
+                common_flags
+                + [
+                    "--bes_backend=",
+                    "--nogoogle_default_credentials",
+                    test_target,
+                ],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+            )
+            stdout, stderr = popen.communicate()
+            self.assertEqual(0, popen.returncode, stderr)
+            self.assertIn(
+                "(0 packages loaded, 0 targets configured)",
+                stderr,
+            )
+            self.assertIn(
+                "Executed 1 out of 1 test: 1 test passes.",
+                stdout,
+            )
+            # Only BazelWorkspaceStatusAction and TestRunner should run; a
+            # remote cache salt mismatch rebuilds all build actions.
+            match = re.search(
+                r"Build completed successfully, (\d+) total actions?",
+                stderr,
+            )
+            self.assertIsNotNone(match, stderr)
+            self.assertLessEqual(int(match.group(1)), 2, stderr)
+
 
 class QuickIntegrationHostTest(KleafIntegrationTestBase):
     """Similar to QuickIntegrationTest but with host dependencies."""
