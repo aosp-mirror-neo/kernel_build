@@ -20,7 +20,8 @@ common:android_ci --noshow_progress
 # Don't directly use --config=stamp here to avoid conflicting --workspace_status_command
 build:android_ci --stamp
 
-# Upload test results
-test:android_ci --config=ants
+# Match remote cache actionExecutionSalt across build/run/test, and upload
+# test results on `bazel test`.
+build:android_ci --config=ants
 
 # See bazel.py for generated options
