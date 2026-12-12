@@ -18,6 +18,7 @@ test:ants --remote_cache=grpcs://remotebuildexecution.googleapis.com
 test:ants --google_default_credentials=true
 test:ants --remote_instance_name=projects/android-build-farm/instances/default_instance
 test:ants --noremote_upload_local_results
+test:ants --noremote_accept_cached
 
 # Upload results to BES backend.
 # Refer to go/bazel-ants-docs
