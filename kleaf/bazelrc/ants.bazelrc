@@ -12,16 +12,20 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# Set up remote caching
+# Set up remote caching for BES test artifact uploads (e.g. test.xml).
 # https://developers.google.com/remote-build-execution/docs/set-up/set-up-caching
-test:ants --remote_cache=grpcs://remotebuildexecution.googleapis.com
+# Keep a no-op remote cache under build:ants so build/run commands preceding
+# `bazel test` compute the same Bazel actionExecutionSalt
+# (isRemoteCacheEnabled() == true) and preserve local action caches, while
+# instance name, credentials, and BES reporting stay restricted to `bazel test`.
+build:ants --remote_cache=grpcs://remotebuildexecution.googleapis.com
+build:ants --noremote_upload_local_results
+build:ants --noremote_accept_cached
+
+# Authenticate and upload results to BES backend only for `bazel test`.
+# Refer to go/bazel-ants-docs
 test:ants --google_default_credentials=true
 test:ants --remote_instance_name=projects/android-build-farm/instances/default_instance
-test:ants --noremote_upload_local_results
-test:ants --noremote_accept_cached
-
-# Upload results to BES backend.
-# Refer to go/bazel-ants-docs
 test:ants --bes_backend=buildeventservice-pa.googleapis.com
 test:ants --bes_keywords=android-test-storage
 test:ants --bes_instance_name=android-build-farm
@@ -30,7 +34,6 @@ test:ants --build_metadata=run_type=critical
 # Prevent timeout errors.
 test:ants --grpc_keepalive_time=30s
 test:ants --build_event_upload_max_retries=100
-
 
 # Show URI to test results
 test:ants --build_metadata=generate_test_uri=fusion
