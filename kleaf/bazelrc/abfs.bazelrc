@@ -19,5 +19,7 @@
 # startup --unix_digest_hash_attribute_name=user.casfs_bin_hash
 
 build:abfs --remote_cache=
+build:abfs --remote_upload_local_results
+build:abfs --remote_accept_cached
 build:abfs --no@kleaf//build/kernel/kleaf/impl:check_sandbox_in_actions
 build:abfs --nohermetic_tools_use_symlinks
